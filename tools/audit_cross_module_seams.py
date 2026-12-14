@@ -115,13 +115,30 @@ def run_all_checks(root: pathlib.Path = ROOT) -> list[str]:
     if feather_bg is not None and "BGTaskSchedulerPermittedIdentifiers" not in feather_bg:
         errors.append("BUG-05 regression: Feather BackgroundTaskManager.swift missing BGTaskSchedulerPermittedIdentifiers guard")
 
-    # 4. Lazy dlopen staging & Go memory release (O2, O3)
+    # 4. Lazy dlopen staging, CloudKit entitlement alignment (P0-1 / T12), & Go memory release (O2, O3)
     stage_py = read("scripts/ci/stage-onetools-unified.py")
     if stage_py:
         if '"link": True' in stage_py:
             errors.append("O2 regression: stage-onetools-unified.py still sets link: True instead of on-demand dlopen")
         if '"swipt"' not in stage_py:
             errors.append("Metadata regression: stage-onetools-unified.py missing swipt URL scheme")
+        if "com.apple.developer.icloud-services" in stage_py and "ONETOOLS_DISABLE_CLOUDKIT" not in stage_py:
+            errors.append(
+                "CloudKit P0 regression (T12): stage-onetools-unified.py strips iCloud entitlements "
+                "without injecting ONETOOLS_DISABLE_CLOUDKIT into ClashiOS"
+            )
+
+    icloud_auto = read("Clash-Client/apple/ClashClient/Sources/ConfigUI/ICloudAutoBackup.swift")
+    if icloud_auto:
+        if "ONETOOLS_DISABLE_CLOUDKIT" not in icloud_auto:
+            errors.append("CloudKit P0 regression (T12): ICloudAutoBackup.swift missing ONETOOLS_DISABLE_CLOUDKIT guard")
+        if re.search(r"#else\s+return\s+true\b", icloud_auto):
+            errors.append("CloudKit P0 regression (T12): ICloudAutoBackup.swift unconditionally returns true on iOS")
+
+    backup_view = read("Clash-Client/apple/ClashClient/Sources/ConfigUI/BackupRestoreView.swift")
+    if backup_view:
+        if "ClashCloudBackupPolicy" not in backup_view or "cloudCapability" not in backup_view:
+            errors.append("CloudKit P0 regression (T12): BackupRestoreView.swift missing ClashCloudBackupPolicy capability gating")
 
     swipt_go = read_if_hydrated("Swipt/libswipt/platform.go")
     if swipt_go is not None and "func FreeOSMemory()" not in swipt_go:
@@ -134,12 +151,14 @@ def run_all_checks(root: pathlib.Path = ROOT) -> list[str]:
             for issue in check_redos_in_plugin_text(plugin.read_text(encoding="utf-8", errors="ignore")):
                 errors.append(f"{plugin.relative_to(root).as_posix()}: {issue}")
 
-    # 6. CI cache bloat guard (Wave 4)
+    # 6. CI cache bloat & Release overwrite safety guard (Wave 4 / v1.1.1)
     ci_yml = read(".github/workflows/macos-ci.yml")
     if ci_yml:
         for idx, line in enumerate(ci_yml.splitlines(), 1):
             if "key:" in line and "github.run_id" in line:
                 errors.append(f"CI cache bloat regression at macos-ci.yml:{idx}: cache key must not include github.run_id")
+        if 'REL_TAG="v1.1.0"' in ci_yml:
+            errors.append("CI Release safety regression: macos-ci.yml hardcodes v1.1.0 fallback and may overwrite live release")
 
     # 7. DESIGN.md & Anti-Slop Aesthetic Constitution guards (P8)
     design_md = read("DESIGN.md")

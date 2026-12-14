@@ -4,9 +4,13 @@ into Clash-Client/apple/ClashClient/project.yml prior to running scripts/configu
 
 from __future__ import annotations
 
+import os
 import pathlib
 import sys
 import yaml
+
+DEFAULT_MARKETING_VERSION = "1.1.1"
+DEFAULT_BUILD_VERSION = "111"
 
 
 def ensure_list_items(existing: list, additions: list) -> list:
@@ -15,6 +19,20 @@ def ensure_list_items(existing: list, additions: list) -> list:
         if item not in out:
             out.append(item)
     return out
+
+
+def ensure_compilation_conditions(existing: object, additions: list[str]) -> list[str]:
+    if existing is None:
+        tokens: list[str] = []
+    elif isinstance(existing, str):
+        tokens = existing.split()
+    elif isinstance(existing, list):
+        tokens = []
+        for item in existing:
+            tokens.extend(str(item).split())
+    else:
+        tokens = str(existing).split()
+    return ensure_list_items(tokens, additions)
 
 
 def main() -> int:
@@ -29,8 +47,29 @@ def main() -> int:
     doc = yaml.safe_load(spec_path.read_text(encoding="utf-8"))
 
     clash_ios = doc["targets"]["ClashiOS"]
+    marketing_version = os.environ.get("ONETOOLS_MARKETING_VERSION", "").strip() or DEFAULT_MARKETING_VERSION
+    build_version = os.environ.get("ONETOOLS_BUILD_VERSION", "").strip() or DEFAULT_BUILD_VERSION
+
+    # 0. Synchronize OneTools release version metadata across iOS host app and extensions
+    #    (preserve ClashmacOS and ClashtvOS explicit target versions untouched)
+    root_base_settings = doc.setdefault("settings", {}).setdefault("base", {})
+    root_base_settings["MARKETING_VERSION"] = marketing_version
+    root_base_settings["CURRENT_PROJECT_VERSION"] = build_version
+
+    ios_settings = clash_ios.setdefault("settings", {})
+    ios_base = ios_settings.setdefault("base", {})
+    ios_base["MARKETING_VERSION"] = marketing_version
+    ios_base["CURRENT_PROJECT_VERSION"] = build_version
+
+    for ext_name in ("ClashiOSExtension", "ClashControlsExtension", "ClashShareExtension"):
+        ext_target = doc["targets"].get(ext_name)
+        if isinstance(ext_target, dict):
+            ext_info = ext_target.setdefault("info", {}).setdefault("properties", {})
+            ext_info["CFBundleShortVersionString"] = "$(MARKETING_VERSION)"
+            ext_info["CFBundleVersion"] = "$(CURRENT_PROJECT_VERSION)"
 
     # 1. Strip paid-only iCloud entitlement keys for self-signing compatibility (Master Plan D8)
+    #    AND inject ONETOOLS_DISABLE_CLOUDKIT into ClashiOS so runtime capability matches entitlements.
     ent_props = clash_ios.setdefault("entitlements", {}).setdefault("properties", {})
     for icloud_key in (
         "com.apple.developer.icloud-services",
@@ -38,6 +77,22 @@ def main() -> int:
         "com.apple.developer.ubiquity-container-identifiers",
     ):
         ent_props.pop(icloud_key, None)
+
+    ios_base["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] = ensure_compilation_conditions(
+        ios_base.get("SWIFT_ACTIVE_COMPILATION_CONDITIONS"),
+        ["$(inherited)", "ONETOOLS_DISABLE_CLOUDKIT"],
+    )
+    ios_configs = ios_settings.setdefault("configs", {})
+    debug_cfg = ios_configs.setdefault("Debug", {})
+    debug_cfg["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] = ensure_compilation_conditions(
+        debug_cfg.get("SWIFT_ACTIVE_COMPILATION_CONDITIONS"),
+        ["$(inherited)", "DEBUG", "ONETOOLS_DISABLE_CLOUDKIT"],
+    )
+    release_cfg = ios_configs.setdefault("Release", {})
+    release_cfg["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] = ensure_compilation_conditions(
+        release_cfg.get("SWIFT_ACTIVE_COMPILATION_CONDITIONS"),
+        ["$(inherited)", "ONETOOLS_DISABLE_CLOUDKIT"],
+    )
 
     # 2. Merge unified OneTools Info.plist keys (Master Plan 5.2 & integration-inventory.md)
     info_props = clash_ios.setdefault("info", {}).setdefault("properties", {})

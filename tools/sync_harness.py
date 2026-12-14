@@ -17,6 +17,15 @@ PAIRS = (
         ROOT / "Clash-Client/apple/ClashClientUI/Tests/ClashClientUITests/SwiptLoopbackTests.swift",
         ROOT / "_harness/ClashLogic/Tests/ClashClientUITests/SwiptLoopbackTests.swift",
     ),
+    (
+        ROOT
+        / "Clash-Client/apple/ClashClientUI/Sources/ClashClientUI/Features/Backup/ClashCloudBackupPolicy.swift",
+        ROOT / "_harness/ClashLogic/Sources/ClashClientUI/ClashCloudBackupPolicy.swift",
+    ),
+    (
+        ROOT / "Clash-Client/apple/ClashClientUI/Tests/ClashClientUITests/CloudBackupCapabilityTests.swift",
+        ROOT / "_harness/ClashLogic/Tests/ClashClientUITests/CloudBackupCapabilityTests.swift",
+    ),
 )
 
 

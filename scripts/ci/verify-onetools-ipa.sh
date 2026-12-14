@@ -105,17 +105,55 @@ EXT_DATA_BYTES="$(xcrun size -m "$EXT_BIN" | awk '/Segment __DATA/{sum+=$3} END{
 CLASH_DATA_BYTES="$(xcrun size -m "$APP_BUNDLE/Frameworks/Clash.framework/Clash" | awk '/Segment __DATA/{sum+=$3} END{print sum+0}')"
 TOTAL_EXT_STATIC_DIRTY_MB="$(python3 -c "print(f'{($EXT_DATA_BYTES + $CLASH_DATA_BYTES)/(1024*1024):.2f}')")"
 
-echo "==> 5. Verifying bundled resources, URL schemes, and BGTaskScheduler identifiers"
+echo "==> 5. Verifying bundled resources, version metadata, CloudKit entitlement removal, URL schemes, and BGTaskScheduler identifiers"
 DISPLAY_NAME="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP_BUNDLE/Info.plist")"
 SWIPT_CHANNEL="$(/usr/libexec/PlistBuddy -c 'Print :SwiptChannel' "$APP_BUNDLE/Info.plist")"
 APP_GROUP_KEY="$(/usr/libexec/PlistBuddy -c 'Print :AppGroupIdentifier' "$APP_BUNDLE/Info.plist")"
+SHORT_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_BUNDLE/Info.plist")"
+BUILD_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_BUNDLE/Info.plist")"
+EXPECTED_SHORT="${EXPECTED_MARKETING_VERSION:-1.1.1}"
 
 if [[ "$DISPLAY_NAME" != "OneTools" || "$SWIPT_CHANNEL" != "stable" ]]; then
   echo "FAIL: Unexpected Info.plist metadata: CFBundleDisplayName=$DISPLAY_NAME SwiptChannel=$SWIPT_CHANNEL" >&2
   exit 1
 fi
+if [[ "$SHORT_VERSION" != "$EXPECTED_SHORT" ]]; then
+  echo "FAIL: Unexpected CFBundleShortVersionString=$SHORT_VERSION (expected $EXPECTED_SHORT)" >&2
+  exit 1
+fi
+if ! [[ "$BUILD_VERSION" =~ ^[0-9]+$ ]] || [[ "$BUILD_VERSION" -le 1 ]]; then
+  echo "FAIL: CFBundleVersion must be an integer > 1 (got '$BUILD_VERSION')" >&2
+  exit 1
+fi
+if [[ -n "${EXPECTED_BUILD_VERSION:-}" && "$BUILD_VERSION" != "$EXPECTED_BUILD_VERSION" ]]; then
+  echo "FAIL: Unexpected CFBundleVersion=$BUILD_VERSION (expected $EXPECTED_BUILD_VERSION)" >&2
+  exit 1
+fi
+
+for appex in "$APP_BUNDLE/PlugIns/"*.appex; do
+  [[ -d "$appex" ]] || continue
+  ext_name="$(basename "$appex")"
+  ext_short="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$appex/Info.plist")"
+  ext_build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$appex/Info.plist")"
+  if [[ "$ext_short" != "$SHORT_VERSION" || "$ext_build" != "$BUILD_VERSION" ]]; then
+    echo "FAIL: Extension $ext_name version ($ext_short / $ext_build) does not match host app ($SHORT_VERSION / $BUILD_VERSION)" >&2
+    exit 1
+  fi
+done
+
+FULL_ENT="$(codesign -d --entitlements :- "$APP_BUNDLE" 2>/dev/null || true)"
+for forbidden_ent in "com.apple.developer.icloud-services" "com.apple.developer.icloud-container-identifiers" "com.apple.developer.ubiquity-container-identifiers"; do
+  if grep -q "$forbidden_ent" <<<"$FULL_ENT"; then
+    echo "FAIL: Full Clash.app still embeds stripped iCloud entitlement $forbidden_ent!" >&2
+    exit 1
+  fi
+done
 
 PLIST_XML="$(plutil -convert xml1 -o - "$APP_BUNDLE/Info.plist")"
+if grep -q "NSUbiquitousContainers" <<<"$PLIST_XML"; then
+  echo "FAIL: Full Clash.app Info.plist still declares NSUbiquitousContainers!" >&2
+  exit 1
+fi
 for scheme in clash clashmeta flclash onetools feather swipt; do
   if ! grep -q "<string>${scheme}</string>" <<<"$PLIST_XML"; then
     echo "FAIL: Missing URL scheme '$scheme' in Info.plist CFBundleURLTypes!" >&2
@@ -146,6 +184,7 @@ done
 APP_SIZE="$(du -sh "$APP_BUNDLE" | awk '{print $1}')"
 IPA_SIZE="$(ls -lh "$IPA_FILE" | awk '{print $5}')"
 IPA_BYTES="$(wc -c < "$IPA_FILE" | tr -d ' ')"
+IPA_SHA256="$(shasum -a 256 "$IPA_FILE" | awk '{print $1}')"
 BASELINE_BYTES=123526894
 MAX_BUDGET_BYTES=110100480 # 105 MiB hard ceiling
 
@@ -169,23 +208,34 @@ if [[ -n "$LITE_IPA" && -f "$LITE_IPA" && -n "$LITE_APP" && -d "$LITE_APP" ]]; t
     echo "FAIL: Lite sideload app still contains PlugIns directory!" >&2
     exit 1
   fi
-  LITE_ENT="$(codesign -d --entitlements :- "$LITE_APP" 2>/dev/null || true)"
-  if grep -q "networkextension" <<<"$LITE_ENT"; then
-    echo "FAIL: Lite sideload app still embeds paid networkextension entitlement!" >&2
+  LITE_SHORT="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$LITE_APP/Info.plist")"
+  LITE_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$LITE_APP/Info.plist")"
+  if [[ "$LITE_SHORT" != "$SHORT_VERSION" || "$LITE_BUILD" != "$BUILD_VERSION" ]]; then
+    echo "FAIL: Lite app version ($LITE_SHORT / $LITE_BUILD) does not match host app ($SHORT_VERSION / $BUILD_VERSION)" >&2
     exit 1
   fi
+  LITE_ENT="$(codesign -d --entitlements :- "$LITE_APP" 2>/dev/null || true)"
+  for forbidden_lite_ent in "networkextension" "com.apple.developer.icloud-services" "com.apple.developer.icloud-container-identifiers" "com.apple.developer.ubiquity-container-identifiers"; do
+    if grep -q "$forbidden_lite_ent" <<<"$LITE_ENT"; then
+      echo "FAIL: Lite sideload app still embeds forbidden entitlement $forbidden_lite_ent!" >&2
+      exit 1
+    fi
+  done
   LITE_SIZE="$(ls -lh "$LITE_IPA" | awk '{print $5}')"
   LITE_BYTES="$(wc -c < "$LITE_IPA" | tr -d ' ')"
-  LITE_SECTION="- **Free-ID Lite Sideload IPA**: \`$(basename "$LITE_IPA")\` (**$LITE_SIZE** / \`$LITE_BYTES\` bytes, \`0\` PlugIns, \`1\` App ID quota, \`0\` paid entitlements)"
+  LITE_SHA256="$(shasum -a 256 "$LITE_IPA" | awk '{print $1}')"
+  LITE_SECTION="- **Free-ID Lite Sideload IPA**: \`$(basename "$LITE_IPA")\` (**$LITE_SIZE** / \`$LITE_BYTES\` bytes, version \`$LITE_SHORT ($LITE_BUILD)\`, SHA256 \`$LITE_SHA256\`, \`0\` PlugIns, \`1\` App ID quota, \`0\` paid/iCloud entitlements)"
 fi
 
 {
   echo "# OneTools All-in-One Unified IPA Audit Report (Post-Optimization)"
   echo ""
-  echo "- **Full IPA Artifact**: \`$(basename "$IPA_FILE")\` (**$IPA_SIZE** / \`$IPA_BYTES\` bytes, **$SAVED_SUMMARY**)"
+  echo "- **Full IPA Artifact**: \`$(basename "$IPA_FILE")\` (**$IPA_SIZE** / \`$IPA_BYTES\` bytes, **$SAVED_SUMMARY**, version \`$SHORT_VERSION ($BUILD_VERSION)\`, SHA256 \`$IPA_SHA256\`)"
   if [[ -n "$LITE_SECTION" ]]; then
     echo "$LITE_SECTION"
   fi
+  echo "- **App Version Metadata**: \`CFBundleShortVersionString=$SHORT_VERSION\`, \`CFBundleVersion=$BUILD_VERSION\` (verified across main app, extensions, and Lite build)"
+  echo "- **CloudKit Entitlement / Runtime Alignment**: **PASS** (zero iCloud entitlements & zero \`NSUbiquitousContainers\`; built with \`ONETOOLS_DISABLE_CLOUDKIT\`)"
   echo "- **Unpacked \`.app\` Size**: **$APP_SIZE** (down from \`332M\` baseline)"
   echo "- **Cold-Start \`pre-main\` Isolation**: **PASS** (\`SwiptUI\`, \`FeatherUI\`, \`LibSwipt\`, \`React\`, \`hermesvm\`, \`OpenSSL\` loaded on-demand via \`dlopen\`)"
   echo "- **CFBundleDisplayName**: \`$DISPLAY_NAME\`"

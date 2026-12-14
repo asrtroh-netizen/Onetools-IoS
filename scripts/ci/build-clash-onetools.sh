@@ -9,6 +9,15 @@ ART_DIR="${ART_DIR:-$ROOT/artifacts/onetools}"
 BUNDLE_BASE="${BUNDLE_BASE:-org.onetools.app}"
 MODE="${1:-all}"
 EMBEDDED_STAGE_DIR="${ONETOOLS_EMBEDDED_DIR:-}"
+export ONETOOLS_MARKETING_VERSION="${ONETOOLS_MARKETING_VERSION:-1.1.1}"
+if [[ -z "${ONETOOLS_BUILD_VERSION:-}" ]]; then
+  if [[ -n "${GITHUB_RUN_NUMBER:-}" ]]; then
+    ONETOOLS_BUILD_VERSION="$((100 + GITHUB_RUN_NUMBER))"
+  else
+    ONETOOLS_BUILD_VERSION="111"
+  fi
+fi
+export ONETOOLS_BUILD_VERSION
 mkdir -p "$ART_DIR"
 
 cd "$ROOT/Clash-Client"
@@ -236,7 +245,9 @@ if [[ "$MODE" == "build-unified" ]]; then
   IPA_LITE_OUT="$ART_DIR/OneTools-AllInOne-Lite-unsigned.ipa"
   pack_ipa_max_deflate .build/ipa-lite-stage "$IPA_LITE_OUT"
 
-  echo "==> Running unified binary, ObjC class-table, lazy-dlopen, size-budget, and process-isolation audit"
+  echo "==> Running unified binary, ObjC class-table, lazy-dlopen, version, entitlement, size-budget, and process-isolation audit"
+  EXPECTED_MARKETING_VERSION="$ONETOOLS_MARKETING_VERSION" \
+  EXPECTED_BUILD_VERSION="$ONETOOLS_BUILD_VERSION" \
   bash "$ROOT/scripts/ci/verify-onetools-ipa.sh" \
     .build/ipa-stage/Payload/Clash.app \
     "$IPA_OUT" \

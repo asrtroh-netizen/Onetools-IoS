@@ -35,10 +35,10 @@ index 56b9e9cef4fb8cff2066f6b2ec0de4b450f13a95..0c7759473de21f1f10a2d66d495ed0a3
      }()
  }
 diff --git a/apple/ClashClient/Shared/ClashAppIdentifiers.swift b/apple/ClashClient/Shared/ClashAppIdentifiers.swift
-index a5b95405711c5f4aaf65c95cd937b910f543fa21..823205d972afe48c3d451a47a9368ecaf9ab515b 100644
+index a5b95405711c5f4aaf65c95cd937b910f543fa21..ff4f3a4d29610df1ff618c36269a582c592a4f49 100644
 --- a/apple/ClashClient/Shared/ClashAppIdentifiers.swift
 +++ b/apple/ClashClient/Shared/ClashAppIdentifiers.swift
-@@ -1,61 +1,132 @@
+@@ -1,61 +1,135 @@
  import Foundation
 - 
 - 
@@ -153,7 +153,7 @@ index a5b95405711c5f4aaf65c95cd937b910f543fa21..823205d972afe48c3d451a47a9368eca
  
 -
 -        return "group.org.example.clash"
-+    private static func readEmbeddedApplicationGroups() -> [String]? {
++    static func readEmbeddedEntitlements() -> [String: Any]? {
 +        guard let execURL = Bundle.main.executableURL,
 +              let data = try? Data(contentsOf: execURL, options: .mappedIfSafe),
 +              data.count >= 32 else {
@@ -199,15 +199,14 @@ index a5b95405711c5f4aaf65c95cd937b910f543fa21..823205d972afe48c3d451a47a9368eca
 +            guard let magic = u32BE(entOff), let length = u32BE(entOff + 4) else { continue }
 +            if magic == 0xfade7171, length > 8, entOff + Int(length) <= data.count {
 +                let xmlSlice = data.subdata(in: (entOff + 8)..<(entOff + Int(length)))
-+                if let plist = try? PropertyListSerialization.propertyList(from: xmlSlice, format: nil) as? [String: Any],
-+                   let groups = plist["com.apple.security.application-groups"] as? [String] {
-+                    return groups
++                if let plist = try? PropertyListSerialization.propertyList(from: xmlSlice, format: nil) as? [String: Any] {
++                    return plist
 +                }
 +            }
 +        }
 +        return nil
      }
--
+ 
 -     
 -    static let iCloudContainer = "iCloud.org.example.clash"
 -
@@ -216,9 +215,12 @@ index a5b95405711c5f4aaf65c95cd937b910f543fa21..823205d972afe48c3d451a47a9368eca
 -
 -     
 -    static let keychainService = "org.example.clash.credentials"
++    private static func readEmbeddedApplicationGroups() -> [String]? {
++        readEmbeddedEntitlements()?["com.apple.security.application-groups"] as? [String]
++    }
  }
 diff --git a/apple/ClashClient/Sources/AppArchitecture/AppLocalization/en.lproj/Localizable.strings b/apple/ClashClient/Sources/AppArchitecture/AppLocalization/en.lproj/Localizable.strings
-index 6b784e5a226701eed368f1a71c285a0bc08e7447..c50e4ba6c86cfeace4d158ebaa364297becc71b6 100644
+index 6b784e5a226701eed368f1a71c285a0bc08e7447..3b76c611210db58257dbc8410c5a4a92c9fa3b96 100644
 --- a/apple/ClashClient/Sources/AppArchitecture/AppLocalization/en.lproj/Localizable.strings
 +++ b/apple/ClashClient/Sources/AppArchitecture/AppLocalization/en.lproj/Localizable.strings
 @@ -1616,6 +1616,7 @@
@@ -237,8 +239,16 @@ index 6b784e5a226701eed368f1a71c285a0bc08e7447..c50e4ba6c86cfeace4d158ebaa364297
  "Switch Clash between Rule, Global, and Direct routing." = "Switch Clash between Rule, Global, and Direct routing.";
  "Switch to %@" = "Switch to %@";
  "Switch to another profile before deleting" = "Switch to another profile before deleting";
+@@ -4070,6 +4072,7 @@
+ "iCloud device gate passed" = "iCloud device gate passed";
+ "iCloud device gate running" = "iCloud device gate running";
+ "iCloud failed: %@" = "iCloud failed: %@";
++"iCloud backup is not supported in this build. Please use local backup and restore." = "iCloud backup is not supported in this build. Please use local backup and restore.";
+ "iCloud is not available in this build." = "iCloud is not available in this build.";
+ "iCloud or local file" = "iCloud or local file";
+ "iCloud storage is full." = "iCloud storage is full.";
 diff --git a/apple/ClashClient/Sources/AppArchitecture/AppLocalization/zh-Hans.lproj/Localizable.strings b/apple/ClashClient/Sources/AppArchitecture/AppLocalization/zh-Hans.lproj/Localizable.strings
-index 742419219446b9e090306fc654e7699723029b8f..be9925aa1da9f38d4e79ae7d9f9369cefc22132f 100644
+index 742419219446b9e090306fc654e7699723029b8f..2bc16a77c7dcf53e91a89fd1249ce71682ce7e76 100644
 --- a/apple/ClashClient/Sources/AppArchitecture/AppLocalization/zh-Hans.lproj/Localizable.strings
 +++ b/apple/ClashClient/Sources/AppArchitecture/AppLocalization/zh-Hans.lproj/Localizable.strings
 @@ -1616,6 +1616,7 @@
@@ -257,8 +267,16 @@ index 742419219446b9e090306fc654e7699723029b8f..be9925aa1da9f38d4e79ae7d9f9369ce
  "Switch Clash between Rule, Global, and Direct routing." = "在规则、全局与直连之间切换 Clash 的出站模式。";
  "Switch to %@" = "切换到 %@";
  "Switch to another profile before deleting" = "删除前请先切换到其他配置";
+@@ -4070,6 +4072,7 @@
+ "iCloud device gate passed" = "iCloud 设备门已通过";
+ "iCloud device gate running" = "iCloud 设备门运行中";
+ "iCloud failed: %@" = "iCloud 操作失败：%@";
++"iCloud backup is not supported in this build. Please use local backup and restore." = "当前安装版本不支持 iCloud 备份，请使用本地备份与恢复。";
+ "iCloud is not available in this build." = "此版本无法使用 iCloud。";
+ "iCloud or local file" = "iCloud 或本地文件";
+ "iCloud storage is full." = "iCloud 储存空间已满。";
 diff --git a/apple/ClashClient/Sources/AppArchitecture/AppLocalization/zh-Hant.lproj/Localizable.strings b/apple/ClashClient/Sources/AppArchitecture/AppLocalization/zh-Hant.lproj/Localizable.strings
-index bd978db7bac0ebed35e3702ad3940a349c2a38df..f3325564b0c52ffc62465034bfe947b6236636eb 100644
+index bd978db7bac0ebed35e3702ad3940a349c2a38df..180ae24280ca03c565c63e5f7a3367100829bd53 100644
 --- a/apple/ClashClient/Sources/AppArchitecture/AppLocalization/zh-Hant.lproj/Localizable.strings
 +++ b/apple/ClashClient/Sources/AppArchitecture/AppLocalization/zh-Hant.lproj/Localizable.strings
 @@ -1616,6 +1616,7 @@
@@ -277,8 +295,16 @@ index bd978db7bac0ebed35e3702ad3940a349c2a38df..f3325564b0c52ffc62465034bfe947b6
  "Switch Clash between Rule, Global, and Direct routing." = "在規則、全域與直連之間切換 Clash 的出站模式。";
  "Switch to %@" = "切換到 %@";
  "Switch to another profile before deleting" = "刪除前請先切換到其他設定檔";
+@@ -4070,6 +4072,7 @@
+ "iCloud device gate passed" = "iCloud 裝置門已透過";
+ "iCloud device gate running" = "iCloud 裝置門執行中";
+ "iCloud failed: %@" = "iCloud 操作失敗：%@";
++"iCloud backup is not supported in this build. Please use local backup and restore." = "目前安裝版本不支援 iCloud 備份，請使用本地備份與恢復。";
+ "iCloud is not available in this build." = "此版本無法使用 iCloud。";
+ "iCloud or local file" = "iCloud 或本機檔案";
+ "iCloud storage is full." = "iCloud 儲存空間已滿。";
 diff --git a/apple/ClashClient/Sources/ClashClientApp.swift b/apple/ClashClient/Sources/ClashClientApp.swift
-index 4c66a9672c43e533adfa35f167ec1d8ecad4612f..09cd53b38cf06cdea1cd1d1c05e3ffe5b1ae2fdd 100644
+index 4c66a9672c43e533adfa35f167ec1d8ecad4612f..9a18c4b803743867fefbcbf9a39423579f26b6e1 100644
 --- a/apple/ClashClient/Sources/ClashClientApp.swift
 +++ b/apple/ClashClient/Sources/ClashClientApp.swift
 @@ -4,8 +4,24 @@ import SwiftUI
@@ -349,7 +375,7 @@ index 4c66a9672c43e533adfa35f167ec1d8ecad4612f..09cd53b38cf06cdea1cd1d1c05e3ffe5
  
      @Environment(\.horizontalSizeClass) private var horizontalSizeClass
      @StateObject private var preferences = AppPreferencesModel()
-@@ -661,8 +704,7 @@ struct AppShellView: View {
+@@ -661,15 +704,12 @@ struct AppShellView: View {
           
           
          .task {
@@ -358,8 +384,31 @@ index 4c66a9672c43e533adfa35f167ec1d8ecad4612f..09cd53b38cf06cdea1cd1d1c05e3ffe5
 +            installOneToolsLoopbackHooks()
          }
          .task {
+-             
+-             
+-            ICloudAutoBackup.shared.start()
+-             
+-             
++            if ICloudAutoBackup.processHasICloudEntitlement {
++                ICloudAutoBackup.shared.start()
++            }
+             ModuleScriptNotificationRelay.shared.start()
+             ModuleScriptNotificationTaps.register()
+             watchForPendingCompiles(scenePhase == .active)
+@@ -678,9 +718,9 @@ struct AppShellView: View {
+             scenePhaseWitness.phase = phase
+             scenePhaseWitness.heardAChange = true
+             command.syncConnectionObservationScene(isActive: phase == .active, isBackground: phase == .background)
+-             
+-             
+-            ICloudAutoBackup.shared.setForeground(phase == .active)
++            if ICloudAutoBackup.processHasICloudEntitlement {
++                ICloudAutoBackup.shared.setForeground(phase == .active)
++            }
+             watchForPendingCompiles(phase == .active)
               
-@@ -853,7 +895,9 @@ struct AppShellView: View {
+              
+@@ -853,7 +893,9 @@ struct AppShellView: View {
              if !command.isConnected { Task { await nodes.refresh() } }
          }
          .onOpenURL { url in
@@ -596,6 +645,372 @@ index cc19cfd3bb730f1ca8539f6156cbd28812439778..989534bfe48c1e0e7981d07ef08a0f3c
          let publication = try await buildPublishActivate(
              profile: profile,
              merged: prepared,
+diff --git a/apple/ClashClient/Sources/ConfigUI/BackupRestoreView.swift b/apple/ClashClient/Sources/ConfigUI/BackupRestoreView.swift
+index 52fd0fc86adebbe7296306bbd9235c188890c8f5..b8c9ad544f937767b03850bd23aaaffe4bf990ef 100644
+--- a/apple/ClashClient/Sources/ConfigUI/BackupRestoreView.swift
++++ b/apple/ClashClient/Sources/ConfigUI/BackupRestoreView.swift
+@@ -43,6 +43,14 @@ struct BackupRestoreView: View {
+         )
+     }
+ 
++    private var cloudCapability: ClashCloudBackupCapability {
++        ICloudAutoBackup.cloudBackupCapability
++    }
++
++    private var localAvailability: ClashLocalBackupAvailability {
++        ClashCloudBackupPolicy.localBackupAvailability(workingDirectory: workingDir)
++    }
++
+     var body: some View {
+         if dataScope == .reviewUnavailable {
+             reviewUnavailableBody
+@@ -83,7 +91,7 @@ struct BackupRestoreView: View {
+              
+              
+              
+-            if dataScope == .ordinary {
++            if dataScope == .ordinary && cloudCapability.isCloudKitAvailable {
+             Section {
+                 Toggle(
+                     "Sync Profiles to Apple TV",
+@@ -108,7 +116,12 @@ struct BackupRestoreView: View {
+             }
+ 
+             Section {
+-                if let icloud {
++                if !cloudCapability.isCloudKitAvailable && !cloudCapability.isICloudDriveAvailable {
++                    Text(ClashCopy.key(ClashCloudBackupPolicy.unsupportedCopyKey))
++                        .font(ClashPlatformLayout.pageUsesSystemSettingsIdiom ? ClashMacSettingsType.value : .caption)
++                        .foregroundStyle(.secondary)
++                        .accessibilityIdentifier("backup.icloud.unsupported")
++                } else if let icloud {
+                     Button { backUpToICloud(store: icloud) } label: {
+                         Label("Back up now", systemImage: ClashSymbol.icloudAndArrowUp.name)
+                     }
+@@ -146,6 +159,13 @@ struct BackupRestoreView: View {
+             }
+ 
+             Section {
++                if let unavailable = localAvailability.unavailableMessage {
++                    Text(ClashCopy.key(unavailable))
++                        .font(ClashPlatformLayout.pageUsesSystemSettingsIdiom ? ClashMacSettingsType.value : .caption)
++                        .foregroundStyle(.secondary)
++                        .accessibilityIdentifier("backup.local.unavailable")
++                }
++
+                 Button {
+                     guard let workingDir, !exporting else { return }
+                      
+@@ -166,13 +186,14 @@ struct BackupRestoreView: View {
+                 } label: {
+                     Label("Export backup file", systemImage: ClashSymbol.squareAndArrowUp.name)
+                 }
+-                .disabled(exporting)
++                .disabled(exporting || !localAvailability.isAvailable)
+                 .clashMacFormActionChrome()
+                 .accessibilityIdentifier("backup.local.export")
+ 
+                 Button { showsImporter = true } label: {
+                     Label("Import backup file", systemImage: ClashSymbol.squareAndArrowDown.name)
+                 }
++                .disabled(!localAvailability.isAvailable)
+                 .clashMacFormActionChrome()
+                 .accessibilityIdentifier("backup.local.import")
+             } header: {
+@@ -445,20 +466,20 @@ struct BackupRestoreView: View {
+     }
+ 
+     private func resolveICloud() {
+-        Task {
+-            let store: ICloudBackupStore?
+-            if BackupSandbox.usesFixtureICloud(
++        guard ClashCloudBackupPolicy.shouldResolveICloudDrive(
++            capability: cloudCapability,
++            usesFixtureICloud: BackupSandbox.usesFixtureICloud(
+                 scope: dataScope,
+                 uiTestingEnabled: false
+-            ) {
+-                 
+-                 
+-                 
+-                 
+-                store = nil
+-            } else {
+-                store = await Task.detached { ICloudBackupStore.defaultContainer() }.value
+-            }
++            )
++        ) else {
++            icloud = nil
++            icloudEntries = []
++            icloudChecked = true
++            return
++        }
++        Task {
++            let store = await Task.detached { ICloudBackupStore.defaultContainer() }.value
+             let entries = await Task.detached { store?.list() ?? [] }.value
+             icloud = store
+             icloudEntries = entries
+@@ -620,16 +641,18 @@ struct BackupRestoreView: View {
+         case .failure(let error):
+             status = .failure("Import failed: %@", error, locale: locale)
+         case .success(let url):
++            guard let workingDir else {
++                status = .init(.copy(ClashCloudBackupPolicy.sharedContainerUnavailableCopyKey), .error)
++                return
++            }
+             let accessing = url.startAccessingSecurityScopedResource()
+             defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+             do {
+                 let archive = try BackupArchive.decode(Data(contentsOf: url))
+-                if let workingDir {
+-                    _ = try archive.preview(
+-                        workingDir: workingDir,
+-                        scope: restoreScope
+-                    )
+-                }
++                _ = try archive.preview(
++                    workingDir: workingDir,
++                    scope: restoreScope
++                )
+                 preparedRestore = PreparedBackupRestore(
+                     archive: archive,
+                     sourceTitle: url.lastPathComponent
+diff --git a/apple/ClashClient/Sources/ConfigUI/ICloudAutoBackup.swift b/apple/ClashClient/Sources/ConfigUI/ICloudAutoBackup.swift
+index 3eeb87b98d45227419ed84d97c738a786edc80af..b1677255012ced20bed0ab51156374519e2c5be7 100644
+--- a/apple/ClashClient/Sources/ConfigUI/ICloudAutoBackup.swift
++++ b/apple/ClashClient/Sources/ConfigUI/ICloudAutoBackup.swift
+@@ -4,6 +4,7 @@ import Foundation
+ import Security
+ #endif
+ import ClashClientKit
++import ClashClientUI
+ 
+  
+  
+@@ -71,33 +72,40 @@ final class ICloudAutoBackup: ObservableObject {
+ 
+     private let defaults: UserDefaults
+     private let deps: Dependencies
++    let capability: ClashCloudBackupCapability
+     private var debounceTask: Task<Void, Never>?
+     private var observers: [NSObjectProtocol] = []
+ 
+-    init(defaults: UserDefaults, dependencies: Dependencies) {
++    init(
++        defaults: UserDefaults,
++        dependencies: Dependencies,
++        capability: ClashCloudBackupCapability = .entitledDefault
++    ) {
+         self.defaults = defaults
+         self.deps = dependencies
+-        isEnabled = defaults.bool(forKey: Self.keepUpToDateKey)
++        self.capability = capability
++        let storedEnabled = defaults.bool(forKey: Self.keepUpToDateKey)
++        isEnabled = ClashCloudBackupPolicy.effectiveAutoBackupEnabled(
++            storedPreference: storedEnabled,
++            capability: capability
++        )
+         lastExportedAt = defaults.object(forKey: Self.lastExportedAtKey) as? Date
+     }
+ 
+     static let shared: ICloudAutoBackup = {
+         let defaults = GlobalConfig.appGroupDefaults
+-         
+-         
+-         
+-         
+-         
+-         
+-         
+-        let sink: any BackupRecordSink
+-        if ICloudAutoBackup.processHasICloudEntitlement {
+-            let cloud = CloudKitBackupRecordSink(containerIdentifier: ClashAppIdentifiers.iCloudContainer)
+-            cloud.diagnostics = { ClashLogStore.shared.append($0, stream: .app) }
+-            sink = cloud
+-        } else {
+-            sink = UnentitledBackupRecordSink()
+-        }
++        let capability = ICloudAutoBackup.cloudBackupCapability
++        let sink: any BackupRecordSink = ClashCloudBackupPolicy.makeSink(
++            capability: capability,
++            makeCloudSink: {
++                let cloud = CloudKitBackupRecordSink(containerIdentifier: ClashAppIdentifiers.iCloudContainer)
++                cloud.diagnostics = { ClashLogStore.shared.append($0, stream: .app) }
++                return cloud
++            },
++            makeUnavailableSink: {
++                UnentitledBackupRecordSink()
++            }
++        )
+         return ICloudAutoBackup(
+             defaults: defaults,
+             dependencies: Dependencies(
+@@ -115,35 +123,54 @@ final class ICloudAutoBackup: ObservableObject {
+                 installID: { BackupArchive.autoInstallID(defaults: defaults) },
+                 sourceDevice: { BackupArchive.localDeviceName() },
+                 log: { ClashLogStore.shared.append($0, stream: .app) }
+-            )
++            ),
++            capability: capability
+         )
+     }()
+ 
+-     
+-     
+-     
+-     
+-     
+-     
+-     
+-     
+-    static var processHasICloudEntitlement: Bool {
+-        #if os(macOS)
+-        guard let task = SecTaskCreateFromSelf(nil) else { return false }
+-        func strings(_ key: String) -> [String] {
+-            let value = SecTaskCopyValueForEntitlement(task, key as CFString, nil)
+-            if let list = value as? [String] { return list }
+-            if let one = value as? String { return [one] }
+-            return []
+-        }
+-        return strings("com.apple.developer.icloud-services").contains("CloudKit")
+-            && strings("com.apple.developer.icloud-container-identifiers")
+-                .contains(ClashAppIdentifiers.iCloudContainer)
++    static var cloudBackupCapability: ClashCloudBackupCapability {
++        #if ONETOOLS_DISABLE_CLOUDKIT
++        return ClashCloudBackupCapability.resolve(
++            buildDisablesCloudKit: true,
++            entitlements: nil,
++            containerIdentifier: ClashAppIdentifiers.iCloudContainer
++        )
++        #elseif os(macOS)
++        return ClashCloudBackupCapability.resolve(
++            buildDisablesCloudKit: false,
++            entitlements: macOSEntitlements(),
++            containerIdentifier: ClashAppIdentifiers.iCloudContainer
++        )
+         #else
+-        return true
++        return ClashCloudBackupCapability.resolve(
++            buildDisablesCloudKit: false,
++            entitlements: ClashAppIdentifiers.readEmbeddedEntitlements(),
++            containerIdentifier: ClashAppIdentifiers.iCloudContainer
++        )
+         #endif
+     }
+ 
++    #if os(macOS)
++    private static func macOSEntitlements() -> [String: Any]? {
++        guard let task = SecTaskCreateFromSelf(nil) else { return nil }
++        var dict: [String: Any] = [:]
++        for key in [
++            "com.apple.developer.icloud-services",
++            "com.apple.developer.icloud-container-identifiers",
++            "com.apple.developer.ubiquity-container-identifiers",
++        ] {
++            if let value = SecTaskCopyValueForEntitlement(task, key as CFString, nil) {
++                dict[key] = value
++            }
++        }
++        return dict
++    }
++    #endif
++
++    static var processHasICloudEntitlement: Bool {
++        cloudBackupCapability.isCloudKitAvailable
++    }
++
+      
+      
+      
+@@ -159,6 +186,7 @@ final class ICloudAutoBackup: ObservableObject {
+      
+      
+     func start() {
++        guard ClashCloudBackupPolicy.shouldRegisterAutoBackupObservers(capability: capability) else { return }
+         guard observers.isEmpty else { return }
+         let center = NotificationCenter.default
+         for name in Self.dirtySignals {
+@@ -181,6 +209,12 @@ final class ICloudAutoBackup: ObservableObject {
+      
+     @discardableResult
+     func enable() async -> Outcome? {
++        guard capability.isCloudKitAvailable else {
++            isEnabled = false
++            hasPendingChange = false
++            outcome = .failed(ClashCloudBackupPolicy.unsupportedCopyKey)
++            return outcome
++        }
+         isEnabled = true
+         defaults.set(true, forKey: Self.keepUpToDateKey)
+         hasPendingChange = true
+@@ -200,10 +234,14 @@ final class ICloudAutoBackup: ObservableObject {
+      
+     func disable() async {
+         isEnabled = false
+-        defaults.set(false, forKey: Self.keepUpToDateKey)
+         debounceTask?.cancel()
+         debounceTask = nil
+         hasPendingChange = false
++        guard capability.isCloudKitAvailable else {
++            outcome = nil
++            return
++        }
++        defaults.set(false, forKey: Self.keepUpToDateKey)
+         defaults.removeObject(forKey: Self.lastHashKey)
+         defaults.removeObject(forKey: Self.lastExportedAtKey)
+         lastExportedAt = nil
+@@ -236,7 +274,13 @@ final class ICloudAutoBackup: ObservableObject {
+     func setForeground(_ foreground: Bool) {
+         isForeground = foreground
+         if foreground {
+-            if isEnabled, hasPendingChange { schedule(after: deps.debounce) }
++            if ClashCloudBackupPolicy.shouldScheduleForegroundExport(
++                capability: capability,
++                effectiveEnabled: isEnabled,
++                hasPendingChange: hasPendingChange
++            ) {
++                schedule(after: deps.debounce)
++            }
+         } else {
+             debounceTask?.cancel()
+             debounceTask = nil
+@@ -246,7 +290,7 @@ final class ICloudAutoBackup: ObservableObject {
+      
+      
+     func noteChange() {
+-        guard isEnabled else { return }
++        guard capability.isCloudKitAvailable, isEnabled else { return }
+         hasPendingChange = true
+         if isForeground { schedule(after: deps.debounce) }
+     }
+@@ -264,7 +308,7 @@ final class ICloudAutoBackup: ObservableObject {
+      
+      
+     func exportNow() async {
+-        guard isEnabled, !isExporting else { return }
++        guard capability.isCloudKitAvailable, isEnabled, !isExporting else { return }
+         isExporting = true
+         defer { isExporting = false }
+         hasPendingChange = false
+diff --git a/apple/ClashClient/Sources/ConfigUI/ICloudBackup.swift b/apple/ClashClient/Sources/ConfigUI/ICloudBackup.swift
+index 80f98badbdf4e71aa8d8d772ab877066bb90a40f..bb538066259c1bae176f14a296783beb599289bd 100644
+--- a/apple/ClashClient/Sources/ConfigUI/ICloudBackup.swift
++++ b/apple/ClashClient/Sources/ConfigUI/ICloudBackup.swift
+@@ -92,10 +92,14 @@ struct ICloudBackupStore {
+      
+      
+     static func defaultContainer() -> ICloudBackupStore? {
++        #if ONETOOLS_DISABLE_CLOUDKIT
++        return nil
++        #else
+         guard let root = FileManager.default.url(forUbiquityContainerIdentifier: nil) else {
+             return nil
+         }
+         return ICloudBackupStore(documentsDir: root.appendingPathComponent("Documents"))
++        #endif
+     }
+ 
+     static func fileName(at date: Date = Date()) -> String {
 diff --git a/apple/ClashClient/Sources/ConfigUI/TunnelSettingsView.swift b/apple/ClashClient/Sources/ConfigUI/TunnelSettingsView.swift
 index 8dd58722a8d4c24804b695483af61d744ad24d4a..5d3d24477acb6a18f083b607d5ebe98d1c0d6a6f 100644
 --- a/apple/ClashClient/Sources/ConfigUI/TunnelSettingsView.swift
@@ -1629,6 +2044,23 @@ index 8f7b7beb5af757a5530c7974329bcb468072d3da..e64089fa1ad45f21d9bfc793cbbc9fc7
              completionHandler()
          }
      }
+diff --git a/apple/ClashClient/Sources/TV/ClashTVICloudRestore.swift b/apple/ClashClient/Sources/TV/ClashTVICloudRestore.swift
+index 8b58d394a8a02e891f1ca300e30e045b3fc6bd86..3a63c3ac5e3f60df5540493e4d92caad8584f947 100644
+--- a/apple/ClashClient/Sources/TV/ClashTVICloudRestore.swift
++++ b/apple/ClashClient/Sources/TV/ClashTVICloudRestore.swift
+@@ -66,7 +66,11 @@ struct ClashTVICloudRestore: @unchecked Sendable {
+ 
+      
+     static func cloudKitLocator() -> BackupEnvelopeLocator? {
+-        BackupEnvelopeLocator(source: CloudKitBackupRecordSource(containerIdentifier: ClashAppIdentifiers.iCloudContainer))
++        #if ONETOOLS_DISABLE_CLOUDKIT
++        return nil
++        #else
++        return BackupEnvelopeLocator(source: CloudKitBackupRecordSource(containerIdentifier: ClashAppIdentifiers.iCloudContainer))
++        #endif
+     }
+ 
+     static func availability(locator: BackupEnvelopeLocator?) async -> Availability {
 diff --git a/apple/ClashClient/Sources/VPNController.swift b/apple/ClashClient/Sources/VPNController.swift
 index bd4403d8acdd27eb85b8157ea45bca619c5da454..b83fe598080f3f754ce4a08752b36e725c05c94c 100644
 --- a/apple/ClashClient/Sources/VPNController.swift
@@ -1668,7 +2100,7 @@ index bd4403d8acdd27eb85b8157ea45bca619c5da454..b83fe598080f3f754ce4a08752b36e72
  }
  
 diff --git a/apple/ClashClient/project.yml b/apple/ClashClient/project.yml
-index 374d1dd52bc7f4cb9dc940e91e2dc757420946eb..3e88136f26a2b544f30c3449aedfae1543f57c0a 100644
+index 374d1dd52bc7f4cb9dc940e91e2dc757420946eb..82321629b9cce5d7b8074e9393e984777e1f735e 100644
 --- a/apple/ClashClient/project.yml
 +++ b/apple/ClashClient/project.yml
 @@ -2,7 +2,7 @@ name: ClashClient
@@ -1725,6 +2157,17 @@ index 374d1dd52bc7f4cb9dc940e91e2dc757420946eb..3e88136f26a2b544f30c3449aedfae15
      - path: ../ClashClientUI/Sources/ClashClientUI/Features/Tunnel/ClashTunnelOutboundMode.swift
      - path: Resources/PrivacyInfo.xcprivacy
        buildPhase: resources
+@@ -250,8 +258,8 @@ targets:
+       path: Extension/Info.plist
+       properties:
+         CFBundleDisplayName: Clash
+-        CFBundleShortVersionString: '1.0'
+-        CFBundleVersion: '1'
++        CFBundleShortVersionString: $(MARKETING_VERSION)
++        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+         NSExtension:
+           NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
+           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PacketTunnelProvider
 @@ -414,6 +422,7 @@ targets:
      - path: Sources
        excludes:
@@ -1776,6 +2219,173 @@ index 84baa5e71a85ed559f5bea8919f7d41feddd1e95..fb86776f7a7862ffa6db209bed561e99
  import PackageDescription
 -let package = Package(name: "ClashClientUI", platforms: [.iOS(.v15), .macOS(.v13), .tvOS(.v17)], products: [.library(name: "ClashClientUI", targets: ["ClashClientUI"])], dependencies: [.package(path: "../ClashClientKit")], targets: [.target(name: "ClashClientUI", dependencies: ["ClashClientKit"], resources: [.copy("Resources/FieldCopy")], swiftSettings: [.unsafeFlags(["-Osize"], .when(platforms: [.iOS, .macOS], configuration: .release))])])
 +let package = Package(name: "ClashClientUI", platforms: [.iOS(.v15), .macOS(.v13), .tvOS(.v17)], products: [.library(name: "ClashClientUI", targets: ["ClashClientUI"])], dependencies: [.package(path: "../ClashClientKit")], targets: [.target(name: "ClashClientUI", dependencies: ["ClashClientKit"], resources: [.copy("Resources/FieldCopy")], swiftSettings: [.unsafeFlags(["-Osize"], .when(platforms: [.iOS, .macOS], configuration: .release))]), .testTarget(name: "ClashClientUITests", dependencies: ["ClashClientUI"])])
+diff --git a/apple/ClashClientUI/Sources/ClashClientUI/Features/Backup/ClashCloudBackupPolicy.swift b/apple/ClashClientUI/Sources/ClashClientUI/Features/Backup/ClashCloudBackupPolicy.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..4f19361bfef528e4c21a61466892686b7d664db6
+--- /dev/null
++++ b/apple/ClashClientUI/Sources/ClashClientUI/Features/Backup/ClashCloudBackupPolicy.swift
+@@ -0,0 +1,161 @@
++import Foundation
++
++public struct ClashCloudBackupCapability: Equatable, Sendable {
++    public enum Reason: String, Equatable, Sendable {
++        case entitled
++        case disabledByBuildConfiguration
++        case missingCloudKitEntitlement
++        case unverifiedEntitlements
++    }
++
++    public let isCloudKitAvailable: Bool
++    public let isICloudDriveAvailable: Bool
++    public let reason: Reason
++
++    public init(
++        isCloudKitAvailable: Bool,
++        isICloudDriveAvailable: Bool,
++        reason: Reason
++    ) {
++        self.isCloudKitAvailable = isCloudKitAvailable
++        self.isICloudDriveAvailable = isICloudDriveAvailable
++        self.reason = reason
++    }
++
++    public static let entitledDefault = ClashCloudBackupCapability(
++        isCloudKitAvailable: true,
++        isICloudDriveAvailable: true,
++        reason: .entitled
++    )
++
++    public static let disabledByBuild = ClashCloudBackupCapability(
++        isCloudKitAvailable: false,
++        isICloudDriveAvailable: false,
++        reason: .disabledByBuildConfiguration
++    )
++
++    public static func resolve(
++        buildDisablesCloudKit: Bool,
++        entitlements: [String: Any]?,
++        containerIdentifier: String
++    ) -> ClashCloudBackupCapability {
++        if buildDisablesCloudKit {
++            return .disabledByBuild
++        }
++        guard let entitlements else {
++            return ClashCloudBackupCapability(
++                isCloudKitAvailable: false,
++                isICloudDriveAvailable: false,
++                reason: .unverifiedEntitlements
++            )
++        }
++
++        let services = stringValues(entitlements["com.apple.developer.icloud-services"])
++        let containers = stringValues(entitlements["com.apple.developer.icloud-container-identifiers"])
++        let ubiquity = stringValues(entitlements["com.apple.developer.ubiquity-container-identifiers"])
++
++        let hasCloudKit =
++            !containerIdentifier.isEmpty
++            && services.contains("CloudKit")
++            && containers.contains(containerIdentifier)
++        let hasICloudDrive =
++            !containerIdentifier.isEmpty
++            && services.contains("CloudDocuments")
++            && (ubiquity.contains(containerIdentifier) || containers.contains(containerIdentifier))
++
++        return ClashCloudBackupCapability(
++            isCloudKitAvailable: hasCloudKit,
++            isICloudDriveAvailable: hasICloudDrive,
++            reason: hasCloudKit ? .entitled : .missingCloudKitEntitlement
++        )
++    }
++
++    private static func stringValues(_ raw: Any?) -> [String] {
++        if let list = raw as? [String] { return list }
++        if let one = raw as? String { return [one] }
++        return []
++    }
++}
++
++public enum ClashLocalBackupAvailability: Equatable, Sendable {
++    case available(URL)
++    case unavailable(String)
++
++    public var workingDirectory: URL? {
++        switch self {
++        case .available(let url):
++            return url
++        case .unavailable:
++            return nil
++        }
++    }
++
++    public var isAvailable: Bool {
++        workingDirectory != nil
++    }
++
++    public var unavailableMessage: String? {
++        switch self {
++        case .available:
++            return nil
++        case .unavailable(let message):
++            return message
++        }
++    }
++}
++
++public enum ClashCloudBackupPolicy {
++    public static let autoKeepUpToDateKey = "clash.backup.autoKeepUpToDate"
++    public static let unsupportedCopyKey =
++        "iCloud backup is not supported in this build. Please use local backup and restore."
++    public static let sharedContainerUnavailableCopyKey =
++        "The shared container is unavailable."
++
++    public static func makeSink<Sink>(
++        capability: ClashCloudBackupCapability,
++        makeCloudSink: () -> Sink,
++        makeUnavailableSink: () -> Sink
++    ) -> Sink {
++        if capability.isCloudKitAvailable {
++            return makeCloudSink()
++        }
++        return makeUnavailableSink()
++    }
++
++    public static func effectiveAutoBackupEnabled(
++        storedPreference: Bool,
++        capability: ClashCloudBackupCapability
++    ) -> Bool {
++        capability.isCloudKitAvailable && storedPreference
++    }
++
++    public static func shouldRegisterAutoBackupObservers(
++        capability: ClashCloudBackupCapability
++    ) -> Bool {
++        capability.isCloudKitAvailable
++    }
++
++    public static func shouldScheduleForegroundExport(
++        capability: ClashCloudBackupCapability,
++        effectiveEnabled: Bool,
++        hasPendingChange: Bool
++    ) -> Bool {
++        capability.isCloudKitAvailable && effectiveEnabled && hasPendingChange
++    }
++
++    public static func shouldResolveICloudDrive(
++        capability: ClashCloudBackupCapability,
++        usesFixtureICloud: Bool
++    ) -> Bool {
++        !usesFixtureICloud && capability.isICloudDriveAvailable
++    }
++
++    public static func localBackupAvailability(
++        workingDirectory: URL?
++    ) -> ClashLocalBackupAvailability {
++        guard let workingDirectory else {
++            return .unavailable(sharedContainerUnavailableCopyKey)
++        }
++        return .available(workingDirectory)
++    }
++}
 diff --git a/apple/ClashClientUI/Sources/ClashClientUI/Features/Tunnel/ClashTunnelRouteShaping.swift b/apple/ClashClientUI/Sources/ClashClientUI/Features/Tunnel/ClashTunnelRouteShaping.swift
 index e1e2cf1ddfde75535663978e05c47c6a51d4dbdd..1cb85ce7015c64f40a0a462855c722a57716a8b3 100644
 --- a/apple/ClashClientUI/Sources/ClashClientUI/Features/Tunnel/ClashTunnelRouteShaping.swift
@@ -1828,6 +2438,277 @@ index e1e2cf1ddfde75535663978e05c47c6a51d4dbdd..1cb85ce7015c64f40a0a462855c722a5
       
       
       
+diff --git a/apple/ClashClientUI/Tests/ClashClientUITests/CloudBackupCapabilityTests.swift b/apple/ClashClientUI/Tests/ClashClientUITests/CloudBackupCapabilityTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..cbdad3a6a64712626fe1094ee1482b25d9164a26
+--- /dev/null
++++ b/apple/ClashClientUI/Tests/ClashClientUITests/CloudBackupCapabilityTests.swift
+@@ -0,0 +1,265 @@
++import Foundation
++import XCTest
++@testable import ClashClientUI
++
++final class CloudBackupCapabilityTests: XCTestCase {
++    private enum TestSink: Equatable {
++        case cloudKit(String)
++        case unentitled
++    }
++
++    private func freshDefaults() -> UserDefaults {
++        let suite = "CloudBackupCapabilityTests.\(UUID().uuidString)"
++        let defaults = UserDefaults(suiteName: suite)!
++        defaults.removePersistentDomain(forName: suite)
++        return defaults
++    }
++
++    // MARK: - T01 & T02: Disabled / unentitled build never instantiates CloudKit sink or CKContainer
++
++    func testT01AndT02DisabledBuildNeverCreatesCloudKitSinkOrCKContainer() {
++        let capability = ClashCloudBackupCapability.resolve(
++            buildDisablesCloudKit: true,
++            entitlements: [
++                "com.apple.developer.icloud-services": ["CloudKit", "CloudDocuments"],
++                "com.apple.developer.icloud-container-identifiers": ["iCloud.org.onetools.app"],
++            ],
++            containerIdentifier: "iCloud.org.onetools.app"
++        )
++        XCTAssertFalse(capability.isCloudKitAvailable)
++        XCTAssertFalse(capability.isICloudDriveAvailable)
++        XCTAssertEqual(capability.reason, .disabledByBuildConfiguration)
++
++        var cloudSinkInitCount = 0
++        var ckContainerInitCount = 0
++        var unavailableSinkInitCount = 0
++
++        let sink = ClashCloudBackupPolicy.makeSink(
++            capability: capability,
++            makeCloudSink: {
++                cloudSinkInitCount += 1
++                ckContainerInitCount += 1
++                return TestSink.cloudKit("iCloud.org.onetools.app")
++            },
++            makeUnavailableSink: {
++                unavailableSinkInitCount += 1
++                return TestSink.unentitled
++            }
++        )
++
++        XCTAssertEqual(sink, .unentitled)
++        XCTAssertEqual(cloudSinkInitCount, 0)
++        XCTAssertEqual(ckContainerInitCount, 0)
++        XCTAssertEqual(unavailableSinkInitCount, 1)
++    }
++
++    func testUnverifiedOrMissingEntitlementsSafelyDegradeWithoutCreatingCKContainer() {
++        let missing = ClashCloudBackupCapability.resolve(
++            buildDisablesCloudKit: false,
++            entitlements: ["com.apple.security.application-groups": ["group.org.onetools.app"]],
++            containerIdentifier: "iCloud.org.onetools.app"
++        )
++        XCTAssertFalse(missing.isCloudKitAvailable)
++        XCTAssertFalse(missing.isICloudDriveAvailable)
++        XCTAssertEqual(missing.reason, .missingCloudKitEntitlement)
++
++        let unverified = ClashCloudBackupCapability.resolve(
++            buildDisablesCloudKit: false,
++            entitlements: nil,
++            containerIdentifier: "iCloud.org.onetools.app"
++        )
++        XCTAssertFalse(unverified.isCloudKitAvailable)
++        XCTAssertFalse(unverified.isICloudDriveAvailable)
++        XCTAssertEqual(unverified.reason, .unverifiedEntitlements)
++
++        var ckContainerInitCount = 0
++        for cap in [missing, unverified] {
++            let sink = ClashCloudBackupPolicy.makeSink(
++                capability: cap,
++                makeCloudSink: {
++                    ckContainerInitCount += 1
++                    return TestSink.cloudKit("iCloud.org.onetools.app")
++                },
++                makeUnavailableSink: { .unentitled }
++            )
++            XCTAssertEqual(sink, .unentitled)
++        }
++        XCTAssertEqual(ckContainerInitCount, 0)
++    }
++
++    // MARK: - T03: Default auto-backup off initializes cleanly
++
++    func testT03AutoBackupDefaultOffInitializesCleanly() {
++        let defaults = freshDefaults()
++        let capability = ClashCloudBackupCapability.disabledByBuild
++
++        let stored = defaults.bool(forKey: ClashCloudBackupPolicy.autoKeepUpToDateKey)
++        XCTAssertFalse(stored)
++        XCTAssertFalse(
++            ClashCloudBackupPolicy.effectiveAutoBackupEnabled(
++                storedPreference: stored,
++                capability: capability
++            )
++        )
++        XCTAssertFalse(ClashCloudBackupPolicy.shouldRegisterAutoBackupObservers(capability: capability))
++    }
++
++    // MARK: - T04: Legacy auto-backup enabled in UserDefaults still never initializes CloudKit or wipes preference
++
++    func testT04LegacyAutoBackupEnabledStillNeverInitializesCloudKitOrErasesUserPreference() {
++        let defaults = freshDefaults()
++        defaults.set(true, forKey: ClashCloudBackupPolicy.autoKeepUpToDateKey)
++
++        let capability = ClashCloudBackupCapability.disabledByBuild
++        var ckContainerInitCount = 0
++        var observerRegistrationCount = 0
++
++        let sink = ClashCloudBackupPolicy.makeSink(
++            capability: capability,
++            makeCloudSink: {
++                ckContainerInitCount += 1
++                return TestSink.cloudKit("iCloud.org.onetools.app")
++            },
++            makeUnavailableSink: { .unentitled }
++        )
++        let effectiveEnabled = ClashCloudBackupPolicy.effectiveAutoBackupEnabled(
++            storedPreference: defaults.bool(forKey: ClashCloudBackupPolicy.autoKeepUpToDateKey),
++            capability: capability
++        )
++        if ClashCloudBackupPolicy.shouldRegisterAutoBackupObservers(capability: capability) {
++            observerRegistrationCount += 1
++        }
++
++        XCTAssertEqual(sink, .unentitled)
++        XCTAssertFalse(effectiveEnabled)
++        XCTAssertEqual(ckContainerInitCount, 0)
++        XCTAssertEqual(observerRegistrationCount, 0)
++        // Stored preference on disk must not be destroyed during safe degradation.
++        XCTAssertTrue(defaults.bool(forKey: ClashCloudBackupPolicy.autoKeepUpToDateKey))
++    }
++
++    // MARK: - T05: Opening Backup & Restore view does not initialize CloudKit or iCloud Drive
++
++    func testT05OpeningBackupRestoreViewDoesNotInitializeCloudKitOrICloudDrive() {
++        let capability = ClashCloudBackupCapability.disabledByBuild
++        var ckContainerInitCount = 0
++        var ubiquityLookupCount = 0
++
++        let sink = ClashCloudBackupPolicy.makeSink(
++            capability: capability,
++            makeCloudSink: {
++                ckContainerInitCount += 1
++                return TestSink.cloudKit("iCloud.org.onetools.app")
++            },
++            makeUnavailableSink: { .unentitled }
++        )
++        if ClashCloudBackupPolicy.shouldResolveICloudDrive(
++            capability: capability,
++            usesFixtureICloud: false
++        ) {
++            ubiquityLookupCount += 1
++        }
++
++        XCTAssertEqual(sink, .unentitled)
++        XCTAssertEqual(ckContainerInitCount, 0)
++        XCTAssertEqual(ubiquityLookupCount, 0)
++    }
++
++    // MARK: - T06: Foreground/background cycling never triggers CloudKit sync
++
++    func testT06ForegroundTransitionsNeverTriggerCloudKitWhenDisabled() {
++        let capability = ClashCloudBackupCapability.disabledByBuild
++        let effectiveEnabled = ClashCloudBackupPolicy.effectiveAutoBackupEnabled(
++            storedPreference: true,
++            capability: capability
++        )
++        var scheduledCount = 0
++
++        for _ in 0..<10 {
++            if ClashCloudBackupPolicy.shouldScheduleForegroundExport(
++                capability: capability,
++                effectiveEnabled: effectiveEnabled,
++                hasPendingChange: true
++            ) {
++                scheduledCount += 1
++            }
++        }
++
++        XCTAssertEqual(scheduledCount, 0)
++    }
++
++    // MARK: - T07: Local backup & restore remains available when CloudKit is disabled
++
++    func testT07LocalBackupAndRestoreRemainAvailableWhenCloudKitIsDisabled() throws {
++        let tempDir = FileManager.default.temporaryDirectory
++            .appendingPathComponent("OneToolsLocalBackupTest-\(UUID().uuidString)", isDirectory: true)
++        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
++        defer { try? FileManager.default.removeItem(at: tempDir) }
++
++        let capability = ClashCloudBackupCapability.disabledByBuild
++        XCTAssertFalse(capability.isCloudKitAvailable)
++
++        let availability = ClashCloudBackupPolicy.localBackupAvailability(workingDirectory: tempDir)
++        XCTAssertTrue(availability.isAvailable)
++        XCTAssertEqual(availability.workingDirectory, tempDir)
++        XCTAssertNil(availability.unavailableMessage)
++
++        let payload = Data("{\"schemaVersion\":1,\"profiles\":[]}".utf8)
++        let archiveURL = tempDir.appendingPathComponent("clash-backup.json")
++        try payload.write(to: archiveURL, options: .atomic)
++        let restored = try Data(contentsOf: archiveURL)
++        XCTAssertEqual(restored, payload)
++    }
++
++    // MARK: - T08: Legitimate standalone entitled build is NOT falsely disabled
++
++    func testT08EntitledStandaloneBuildKeepsCloudKitAndICloudDriveEnabled() {
++        let capability = ClashCloudBackupCapability.resolve(
++            buildDisablesCloudKit: false,
++            entitlements: [
++                "com.apple.developer.icloud-services": ["CloudDocuments", "CloudKit"],
++                "com.apple.developer.icloud-container-identifiers": ["iCloud.org.example.clash"],
++                "com.apple.developer.ubiquity-container-identifiers": ["iCloud.org.example.clash"],
++            ],
++            containerIdentifier: "iCloud.org.example.clash"
++        )
++
++        XCTAssertTrue(capability.isCloudKitAvailable)
++        XCTAssertTrue(capability.isICloudDriveAvailable)
++        XCTAssertEqual(capability.reason, .entitled)
++
++        var cloudSinkInitCount = 0
++        let sink = ClashCloudBackupPolicy.makeSink(
++            capability: capability,
++            makeCloudSink: {
++                cloudSinkInitCount += 1
++                return TestSink.cloudKit("iCloud.org.example.clash")
++            },
++            makeUnavailableSink: { .unentitled }
++        )
++
++        XCTAssertEqual(sink, .cloudKit("iCloud.org.example.clash"))
++        XCTAssertEqual(cloudSinkInitCount, 1)
++        XCTAssertTrue(ClashCloudBackupPolicy.shouldRegisterAutoBackupObservers(capability: capability))
++        XCTAssertTrue(ClashCloudBackupPolicy.shouldResolveICloudDrive(capability: capability, usesFixtureICloud: false))
++        XCTAssertTrue(
++            ClashCloudBackupPolicy.shouldScheduleForegroundExport(
++                capability: capability,
++                effectiveEnabled: true,
++                hasPendingChange: true
++            )
++        )
++    }
++
++    // MARK: - T11: Missing shared container degrades cleanly with explicit unavailable state
++
++    func testT11MissingSharedContainerDegradesWithExplicitUnavailableNotice() {
++        let availability = ClashCloudBackupPolicy.localBackupAvailability(workingDirectory: nil)
++        XCTAssertFalse(availability.isAvailable)
++        XCTAssertNil(availability.workingDirectory)
++        XCTAssertEqual(
++            availability.unavailableMessage,
++            ClashCloudBackupPolicy.sharedContainerUnavailableCopyKey
++        )
++    }
++}
 diff --git a/apple/ClashClientUI/Tests/ClashClientUITests/SwiptLoopbackTests.swift b/apple/ClashClientUI/Tests/ClashClientUITests/SwiptLoopbackTests.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..9a04327024fcaa7bbc30451bba503a48a8fd2b19

@@ -2,10 +2,10 @@
   "repos": {
     "Clash-Client": {
       "base_revision": "e3e647283b1593a61dba622f13cd499deeda9b8b",
-      "head_revision": "cc6f4fa155ffc971c535e24988f35595e794ff3a",
-      "patch_bytes": 87950,
+      "head_revision": "67817fa7c2ddcb72d9367c1521c9ec2dc811f725",
+      "patch_bytes": 123845,
       "patch_file": "patches/Clash-Client.patch",
-      "patch_sha256": "c1a043f99ed79e20f9ac1a18194c67bb8b6482eb3df730bf069712cf9fee1068",
+      "patch_sha256": "6f8d249de61132d83f37f1dd4b7cf58711bae285071ecb30435b369e2a8fc7b7",
       "url": "https://github.com/ProjectClash/Clash-Client.git"
     },
     "Feather": {
