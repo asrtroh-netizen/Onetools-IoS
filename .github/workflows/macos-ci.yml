@@ -59,7 +59,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/pyvenv"
           source "$RUNNER_TEMP/pyvenv/bin/activate"
-          python3 -m pip install --quiet pytest Pillow numpy
+          python3 -m pip install --quiet pytest Pillow numpy PyYAML
           python3 -m pytest \
             tools/test_golden_diff.py \
             tools/test_check_ad_coverage.py \
